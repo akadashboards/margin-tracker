@@ -8,11 +8,13 @@ window.MARGIN_TRACKER_CONFIG = {
   itemId: 'E94C8061BDD9BBD1!sf4c650ed26174ce5a71da669e549d9da',
   // Values shown in "Portfolio by date", in this order (labels as they appear in the workbook).
   // Only these are shown; remove the list to show every column of the dated table.
+  // Use { label: 'Workbook label', name: 'Shown as' } to display a shorter name.
   fields: [
     'Gross Account Value',
     'Net Account Value',
     'Margin Balance',
     'Margin Equity %',
-    'Max Available for Withdrawal'
+    'Max Available for Withdrawal',
+    { label: 'Marginable Securities Purchasing Power', name: 'Purchasing Power' }
   ]
 };

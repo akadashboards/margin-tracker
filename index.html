@@ -366,10 +366,13 @@
   function applyFieldOrder(workbook, records, labels) {
     if (!Array.isArray(labels) || !labels.length) return records;
     const ordered = [];
-    labels.forEach((wanted, i) => {
+    labels.forEach((entry, i) => {
+      // Entries are a workbook label, or { label, name } to show a different name.
+      const wanted = typeof entry === 'object' && entry ? entry.label : entry;
+      const name = String((typeof entry === 'object' && entry?.name) || wanted).trim();
       const label = normalLabel(wanted);
       const existing = records.fields.find(field => normalLabel(field.label) === label);
-      if (existing) { ordered.push(existing); return; }
+      if (existing) { ordered.push({ ...existing, label: name }); return; }
       const values = findBlockValues(workbook, label);
       if (!values.size) return;
       const col = `extra-${i}`;
@@ -377,7 +380,7 @@
         const cell = values.get(dayKey(record.date));
         if (cell) record.cells.set(col, cell);
       }
-      ordered.push({ col, label: String(wanted).trim(), numeric: true });
+      ordered.push({ col, label: name, numeric: true });
     });
     return { ...records, fields: ordered.length ? ordered : records.fields };
   }
