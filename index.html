@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1c1a">
+<title>Margin Tracker</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1c1a; --card:#16262a; --field:#122023; --text:#e7f2ee; --muted:#9db3ad; --accent:#8ee6b8; --line:#2b3f40; --up:#8ee6b8; --down:#ffb0a0; --grid:#26393a; }
+  :root[data-theme="light"] { color-scheme: light; --bg:#f4f7f6; --card:#ffffff; --field:#f7faf9; --text:#14201e; --muted:#566864; --accent:#167a4d; --line:#d3dedb; --up:#167a4d; --down:#b3261e; --grid:#e3ebe8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:max(20px, env(safe-area-inset-top)) 16px 48px; }
+  a { color:var(--accent); }
+  h1, h2, h3, p { margin:0; }
+  .back { display:inline-block; font-size:.875rem; margin-bottom:12px; }
+  .eyebrow { color:var(--accent); font-size:.72rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+  .title-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  h1 { font-size:clamp(1.8rem, 6vw, 2.6rem); letter-spacing:-.03em; line-height:1.15; margin:4px 0 6px; }
+  h2 { font-size:1.15rem; margin-bottom:10px; }
+  .muted, small { color:var(--muted); }
+  button, select { font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:10px; padding:.45rem .8rem; min-height:40px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.55; cursor:wait; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .theme-control { display:inline-flex; flex-shrink:0; border-radius:9px; background:#1c1e20; }
+  .theme-control button { display:grid; place-items:center; width:28px; min-height:28px; padding:0; border:1px solid transparent; border-radius:9px; background:transparent; color:#a0a4a8; }
+  .theme-control svg { width:14px; height:14px; }
+  .theme-control button[aria-pressed="true"] { border-color:#606469; background:#17191b; color:#f3f4f5; }
+  :root[data-theme="light"] .theme-control { background:#e7e9eb; }
+  :root[data-theme="light"] .theme-control button { color:#535960; }
+  :root[data-theme="light"] .theme-control button[aria-pressed="true"] { border-color:#858b92; background:#fafbfc; color:#202428; }
+  .source { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-top:14px; }
+  #status { font-size:.875rem; color:var(--muted); overflow-wrap:anywhere; }
+  #status[data-error] { color:var(--down); }
+  #account { font-size:.8rem; }
+  .link-button { background:none; border:0; padding:0; min-height:0; color:var(--accent); text-decoration:underline; text-underline-offset:.2em; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:clamp(12px, 3vw, 20px); margin-top:16px; }
+  .setup { font-size:.9rem; }
+  .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:16px; margin-top:16px; }
+  .chart { margin:0; }
+  .chart h2 { font-size:1rem; }
+  .chart svg { display:block; width:100%; height:auto; touch-action:pan-y; }
+  .chart svg text { fill:var(--muted); font-size:11px; }
+  .chart .gridline { stroke:var(--grid); stroke-width:1; }
+  .chart .axisline { stroke:var(--line); stroke-width:1; }
+  .chart .cursor { stroke:var(--muted); stroke-dasharray:3 3; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; list-style:none; padding:0; margin:8px 0 0; font-size:.82rem; }
+  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .readout { min-height:1.4em; margin-top:6px; font-size:.85rem; font-variant-numeric:tabular-nums; }
+  .date-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .date-bar select { flex:1 1 12rem; }
+  .date-bar button { min-width:44px; }
+  .fields { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 135px), 1fr)); gap:10px; margin-top:14px; }
+  .field { background:var(--field); border:1px solid var(--line); border-radius:12px; padding:10px 12px; min-width:0; }
+  .field dt { color:var(--muted); font-size:.8rem; overflow-wrap:anywhere; }
+  .field dd { margin:2px 0 0; font-size:1.25rem; font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .field dd.text { font-size:1rem; font-weight:500; white-space:pre-line; }
+  .change { display:block; font-size:.78rem; font-weight:600; margin-top:2px; }
+  .change.up { color:var(--up); } .change.down { color:var(--down); } .change.flat { color:var(--muted); }
+  .table-wrap { overflow-x:auto; margin-top:10px; border:1px solid var(--line); border-radius:10px; }
+  table { border-collapse:collapse; width:100%; font-size:.85rem; font-variant-numeric:tabular-nums; }
+  th, td { padding:.5rem .65rem; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:var(--card); }
+  thead th { color:var(--muted); font-weight:600; }
+  tbody tr { cursor:pointer; }
+  tbody tr[aria-selected="true"] td { background:color-mix(in srgb, var(--accent) 16%, var(--card)); }
+  tbody tr:last-child td { border-bottom:0; }
+  details > summary { cursor:pointer; font-weight:700; }
+  footer { margin-top:24px; font-size:.8rem; color:var(--muted); }
+  [hidden] { display:none !important; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+</style>
+<script>
+  const themeKey = 'margin-tracker-theme';
+  const deviceTheme = matchMedia('(prefers-color-scheme: dark)');
+  let themePreference;
+  try { const saved = localStorage.getItem(themeKey); if (saved === 'light' || saved === 'dark') themePreference = saved; } catch {}
+  function applyTheme() {
+    const theme = themePreference ?? (deviceTheme.matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0f1c1a' : '#f4f7f6';
+    for (const button of document.querySelectorAll('#theme button')) button.setAttribute('aria-pressed', String(button.value === theme));
+  }
+  applyTheme();
+  deviceTheme.addEventListener('change', applyTheme);
+</script>
+</head>
+<body>
+<main>
+  <a class="back" href="https://akadashboards.github.io/">← Dashboards</a>
+  <header>
+    <p class="eyebrow">Personal dashboard · Excel workbook</p>
+    <div class="title-row">
+      <h1>Margin Tracker</h1>
+      <div class="theme-control" id="theme" role="group" aria-label="Appearance">
+        <button type="button" value="light" aria-label="Light theme" title="Light theme" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg></button>
+        <button type="button" value="dark" aria-label="Dark theme" title="Dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 13.2A8.5 8.5 0 0 1 10.8 3.2 8.5 8.5 0 1 0 20.8 13.2Z"></path></svg></button>
+      </div>
+    </div>
+    <div class="source">
+      <button type="button" id="connect" class="primary" hidden>Connect OneDrive</button>
+      <button type="button" id="refresh" hidden>Refresh</button>
+      <button type="button" id="open">Open workbook</button>
+      <input type="file" id="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <p id="status" role="status">Open your workbook to view it.</p>
+    </div>
+    <p id="account" class="muted" hidden></p>
+  </header>
+
+  <section class="panel setup" id="setup" hidden>
+    <p><strong>Live OneDrive sync isn’t set up yet.</strong> On your phone, tap <strong>Open workbook</strong> and choose <strong>MarginCalculator.xlsx</strong> from OneDrive in the Files picker to see its latest saved version. To load it automatically instead, finish the one-time setup in the <a href="https://github.com/akadashboards/margin-tracker#live-onedrive-sync" target="_blank" rel="noopener noreferrer">README</a>.</p>
+  </section>
+
+  <div id="dashboard" hidden>
+    <div class="charts" id="charts"></div>
+
+    <section class="panel" aria-labelledby="by-date-title">
+      <h2 id="by-date-title">Portfolio by date</h2>
+      <div class="date-bar">
+        <button type="button" id="older" aria-label="Previous date">‹</button>
+        <select id="date" aria-label="Date"></select>
+        <button type="button" id="newer" aria-label="Next date">›</button>
+      </div>
+      <p class="muted" id="date-meta"></p>
+      <dl class="fields" id="fields"></dl>
+    </section>
+
+    <section class="panel">
+      <details id="history-panel">
+        <summary>All dates <small id="history-count"></small></summary>
+        <div class="table-wrap"><table id="history"></table></div>
+      </details>
+    </section>
+  </div>
+
+  <footer>Data is read in your browser and never uploaded or stored by this page. Values and charts come from the workbook’s most recently saved version.</footer>
+</main>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const config = window.MARGIN_TRACKER_CONFIG || {};
+  const NS = {
+    c: 'http://schemas.openxmlformats.org/drawingml/2006/chart',
+    a: 'http://schemas.openxmlformats.org/drawingml/2006/main',
+    r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+    pkg: 'http://schemas.openxmlformats.org/package/2006/relationships',
+    main: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  };
+  const palette = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47', '#264478', '#9e480e'];
+  let model = null;
+  let selected = 0;
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function svgElement(tag, attributes = {}) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  }
+  function setStatus(text, error = false) {
+    $('status').textContent = text;
+    if (error) $('status').dataset.error = ''; else delete $('status').dataset.error;
+  }
+  const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const shortDate = new Intl.DateTimeFormat(undefined, { month: 'numeric', day: 'numeric', year: '2-digit', timeZone: 'UTC' });
+  const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+
+  // ---------- Workbook package helpers ----------
+  function part(workbook, path) {
+    const file = workbook.files?.[path] ?? workbook.files?.[`/${path}`];
+    if (!file) return null;
+    return typeof file.content === 'string' ? file.content : new TextDecoder().decode(file.content);
+  }
+  function parseXml(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    return doc.getElementsByTagName('parsererror').length ? null : doc;
+  }
+  function resolvePath(from, target) {
+    if (target.startsWith('/')) return target.slice(1);
+    const parts = from.split('/');
+    parts.pop();
+    for (const segment of target.split('/')) {
+      if (segment === '..') parts.pop();
+      else if (segment && segment !== '.') parts.push(segment);
+    }
+    return parts.join('/');
+  }
+  function relationships(workbook, path) {
+    const slash = path.lastIndexOf('/');
+    const text = part(workbook, `${path.slice(0, slash + 1)}_rels/${path.slice(slash + 1)}.rels`);
+    const map = new Map();
+    const doc = text && parseXml(text);
+    if (!doc) return map;
+    for (const rel of doc.getElementsByTagNameNS(NS.pkg, 'Relationship')) {
+      if (rel.getAttribute('TargetMode') === 'External') continue;
+      map.set(rel.getAttribute('Id'), { type: rel.getAttribute('Type') || '', path: resolvePath(path, rel.getAttribute('Target')) });
+    }
+    return map;
+  }
+  const kids = (node, name) => node ? Array.from(node.children).filter(child => child.localName === name) : [];
+  const kid = (node, name) => kids(node, name)[0];
+  const attr = (node, name) => kid(node, name)?.getAttribute('val') ?? null;
+
+  // ---------- Cell helpers ----------
+  function cellText(cell) {
+    if (!cell || cell.v === undefined || cell.v === null || cell.v === '') return '';
+    if (cell.t === 'd') return dateFormat.format(cell.v);
+    if (cell.w !== undefined) return String(cell.w).trim();
+    return String(cell.v);
+  }
+  function cellNumber(cell) {
+    return cell && cell.t === 'n' && Number.isFinite(cell.v) ? cell.v : null;
+  }
+  function formatNumber(value, format) {
+    if (value === null || value === undefined) return '—';
+    if (format && format !== 'General') {
+      try { return XLSX.SSF.format(format, value); } catch {}
+    }
+    return Math.abs(value) >= 10000 ? compact.format(value) : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+  }
+  function serialToDate(serial) {
+    return new Date(Math.round((serial - 25569) * 86400000));
+  }
+
+  // ---------- Dated records ----------
+  function readRecords(workbook) {
+    let best = null;
+    for (const name of workbook.SheetNames) {
+      const sheet = workbook.Sheets[name];
+      if (!sheet?.['!ref']) continue;
+      const range = XLSX.utils.decode_range(sheet['!ref']);
+      const dateRows = new Map();
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+          if (cell?.t === 'd' && !Number.isNaN(cell.v.getTime())) {
+            if (!dateRows.has(c)) dateRows.set(c, []);
+            dateRows.get(c).push(r);
+          }
+        }
+      }
+      for (const [dateCol, rows] of dateRows) {
+        const records = rows.map(r => {
+          const cells = new Map();
+          for (let c = range.s.c; c <= range.e.c; c++) {
+            if (c === dateCol) continue;
+            const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+            if (cellText(cell)) cells.set(c, cell);
+          }
+          return { row: r, date: sheet[XLSX.utils.encode_cell({ r, c: dateCol })].v, cells };
+        }).filter(record => Array.from(record.cells.values()).some(cell => cellNumber(cell) !== null));
+        const numericColumns = new Set(records.flatMap(record => Array.from(record.cells).filter(([, cell]) => cellNumber(cell) !== null).map(([c]) => c)));
+        if (records.length < 1 || !numericColumns.size) continue;
+        const score = records.length * 10 + numericColumns.size;
+        if (!best || score > best.score) best = { score, name, sheet, range, dateCol, records };
+      }
+    }
+    if (!best) throw new Error('No dated rows with values were found in this workbook.');
+    const { name, sheet, range, dateCol, records } = best;
+    const firstRow = Math.min(...records.map(record => record.row));
+    const columns = new Set(records.flatMap(record => Array.from(record.cells.keys())));
+    const fields = Array.from(columns).sort((a, b) => a - b).map(c => {
+      let label = '';
+      for (let r = firstRow - 1; r >= Math.max(range.s.r, firstRow - 8) && !label; r--) {
+        const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+        if (cell?.t === 's' && cell.v.trim()) label = cell.v.trim().replace(/\s+/g, ' ');
+      }
+      const numeric = records.some(record => cellNumber(record.cells.get(c)) !== null);
+      return { col: c, label: label || `Column ${XLSX.utils.encode_col(c)}`, numeric };
+    });
+    let dateLabel = 'Date';
+    for (let r = firstRow - 1; r >= Math.max(range.s.r, firstRow - 8); r--) {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c: dateCol })];
+      if (cell?.t === 's' && cell.v.trim()) { dateLabel = cell.v.trim(); break; }
+    }
+    records.sort((a, b) => a.date - b.date || a.row - b.row);
+    return { sheetName: name, dateLabel, fields, records };
+  }
+
+  // ---------- Charts ----------
+  function sheetPaths(workbook) {
+    const doc = parseXml(part(workbook, 'xl/workbook.xml') || '');
+    const rels = relationships(workbook, 'xl/workbook.xml');
+    if (!doc) return [];
+    return Array.from(doc.getElementsByTagNameNS(NS.main, 'sheet')).map(sheet => ({
+      name: sheet.getAttribute('name'),
+      path: rels.get(sheet.getAttributeNS(NS.r, 'id'))?.path
+    })).filter(sheet => sheet.path);
+  }
+  function splitRefs(formula) {
+    let text = formula.trim();
+    if (text.startsWith('(') && text.endsWith(')')) text = text.slice(1, -1);
+    const parts = [];
+    let current = '', quoted = false;
+    for (const ch of text) {
+      if (ch === "'") quoted = !quoted;
+      if (ch === ',' && !quoted) { parts.push(current); current = ''; } else current += ch;
+    }
+    if (current) parts.push(current);
+    return parts.map(part => part.trim()).filter(Boolean);
+  }
+  function refCells(workbook, formula) {
+    if (!formula) return null;
+    const cells = [];
+    for (const ref of splitRefs(formula)) {
+      const match = /^(?:'((?:[^']|'')+)'|([^!']+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/.exec(ref);
+      if (!match) return null;
+      const sheet = workbook.Sheets[(match[1] ?? match[2]).replace(/''/g, "'")];
+      if (!sheet) return null;
+      const range = XLSX.utils.decode_range(`${match[3]}${match[4]}:${match[5] ?? match[3]}${match[6] ?? match[4]}`);
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        for (let c = range.s.c; c <= range.e.c; c++) cells.push(sheet[XLSX.utils.encode_cell({ r, c })] ?? null);
+      }
+    }
+    return cells;
+  }
+  function cachePoints(node) {
+    const cache = node && (kid(node, 'numCache') || kid(node, 'strCache') || kid(node, 'multiLvlStrCache'));
+    if (!cache) return null;
+    const count = Number(attr(cache, 'ptCount') ?? 0);
+    const values = new Array(count).fill(null);
+    const level = cache.localName === 'multiLvlStrCache' ? kid(cache, 'lvl') : cache;
+    for (const pt of kids(level, 'pt')) values[Number(pt.getAttribute('idx'))] = kid(pt, 'v')?.textContent ?? null;
+    return { values, format: kid(cache, 'formatCode')?.textContent || null, numeric: cache.localName === 'numCache' };
+  }
+  function readData(workbook, node, kind) {
+    const ref = node && (kid(node, 'numRef') || kid(node, 'strRef') || kid(node, 'multiLvlStrRef'));
+    const literal = node && (kid(node, 'numLit') || kid(node, 'strLit'));
+    const cells = ref ? refCells(workbook, kid(ref, 'f')?.textContent) : null;
+    const cache = cachePoints(ref || literal || node);
+    if (cells?.length) {
+      const format = cells.find(cell => cell?.z)?.z ?? cache?.format ?? null;
+      return {
+        format,
+        values: cells.map(cell => {
+          if (kind === 'number') return cellNumber(cell);
+          if (cell?.t === 'd') return cell.v;
+          return cellText(cell);
+        })
+      };
+    }
+    if (!cache) return null;
+    return {
+      format: cache.format,
+      values: cache.values.map(value => {
+        if (kind === 'number') return value === null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+        if (cache.numeric && value !== null && /[dmy]/i.test(cache.format || '')) return serialToDate(Number(value));
+        return value ?? '';
+      })
+    };
+  }
+  function seriesColor(ser, index) {
+    const props = kid(ser, 'spPr');
+    const fill = props && (kid(kid(props, 'ln'), 'solidFill') || kid(props, 'solidFill'));
+    const rgb = fill && kid(fill, 'srgbClr')?.getAttribute('val');
+    if (rgb && /^[0-9a-f]{6}$/i.test(rgb)) return `#${rgb}`;
+    const scheme = fill && kid(fill, 'schemeClr')?.getAttribute('val');
+    const accent = scheme && /^accent([1-6])$/.exec(scheme);
+    if (accent) return palette[Number(accent[1]) - 1];
+    return palette[Number(attr(ser, 'idx') ?? index) % palette.length];
+  }
+  function readChart(workbook, path, sheetName) {
+    const doc = parseXml(part(workbook, path) || '');
+    const chart = doc?.getElementsByTagNameNS(NS.c, 'chart')[0];
+    const plot = chart && kid(chart, 'plotArea');
+    if (!plot) return null;
+    const titleNode = kid(chart, 'title');
+    let title = titleNode ? Array.from(titleNode.getElementsByTagNameNS(NS.a, 't'), t => t.textContent).join('').trim() : '';
+    if (!title && titleNode) {
+      const ref = titleNode.getElementsByTagNameNS(NS.c, 'f')[0]?.textContent;
+      title = ref ? cellText(refCells(workbook, ref)?.[0]) : '';
+    }
+    const axes = new Map();
+    for (const axis of Array.from(plot.children).filter(node => /^(valAx|catAx|dateAx|serAx)$/.test(node.localName))) {
+      axes.set(attr(axis, 'axId'), { kind: axis.localName, position: attr(axis, 'axPos'), format: kid(axis, 'numFmt')?.getAttribute('formatCode') || null, linked: kid(axis, 'numFmt')?.getAttribute('sourceLinked') === '1' });
+    }
+    const groups = [];
+    for (const group of Array.from(plot.children).filter(node => /Chart$/.test(node.localName))) {
+      const type = group.localName.replace(/3DChart$/, 'Chart');
+      const axisIds = kids(group, 'axId').map(node => node.getAttribute('val'));
+      const valueAxis = axisIds.map(id => axes.get(id)).find(axis => axis?.kind === 'valAx');
+      const series = kids(group, 'ser').map((ser, i) => {
+        const tx = kid(ser, 'tx');
+        const nameRef = tx && kid(tx, 'strRef');
+        let name = nameRef ? cellText(refCells(workbook, kid(nameRef, 'f')?.textContent)?.[0]) : '';
+        if (!name && nameRef) name = cachePoints(nameRef)?.values[0] ?? '';
+        if (!name && tx) name = kid(tx, 'v')?.textContent ?? '';
+        const categories = readData(workbook, kid(ser, 'cat') || kid(ser, 'xVal'), 'category');
+        const values = readData(workbook, kid(ser, 'val') || kid(ser, 'yVal'), 'number');
+        return values && { name: name || `Series ${i + 1}`, color: seriesColor(ser, groups.length + i), categories: categories?.values ?? null, values: values.values, format: values.format };
+      }).filter(Boolean);
+      if (!series.length) continue;
+      groups.push({
+        type,
+        horizontal: attr(group, 'barDir') === 'bar',
+        stacked: /stacked/i.test(attr(group, 'grouping') || ''),
+        percent: attr(group, 'grouping') === 'percentStacked',
+        doughnut: type === 'doughnutChart',
+        right: valueAxis?.position === 'r',
+        format: (valueAxis?.linked ? null : valueAxis?.format) || series[0].format,
+        series
+      });
+    }
+    if (!groups.length) return null;
+    return { title: title || 'Chart', sheetName, groups };
+  }
+  function readCharts(workbook) {
+    const charts = [];
+    sheetPaths(workbook).forEach((sheet, sheetIndex) => {
+      for (const rel of relationships(workbook, sheet.path).values()) {
+        if (!rel.type.endsWith('/drawing')) continue;
+        const doc = parseXml(part(workbook, rel.path) || '');
+        if (!doc) continue;
+        const drawingRels = relationships(workbook, rel.path);
+        for (const anchor of Array.from(doc.documentElement.children)) {
+          const ref = anchor.getElementsByTagNameNS(NS.c, 'chart')[0];
+          const chartPath = ref && drawingRels.get(ref.getAttributeNS(NS.r, 'id'))?.path;
+          if (!chartPath) continue;
+          const from = kid(anchor, 'from');
+          const chart = readChart(workbook, chartPath, sheet.name);
+          if (chart) charts.push({ ...chart, order: [sheetIndex, Number(kid(from, 'row')?.textContent ?? 0), Number(kid(from, 'col')?.textContent ?? 0)] });
+        }
+      }
+    });
+    return charts.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
+  }
+  function fallbackCharts(records) {
+    const numeric = records.fields.filter(field => field.numeric).slice(0, 2);
+    return numeric.map((field, i) => ({
+      title: field.label,
+      groups: [{ type: 'lineChart', format: records.records.find(record => record.cells.get(field.col)?.z)?.cells.get(field.col).z ?? null, series: [{
+        name: field.label, color: palette[i], format: null,
+        categories: records.records.map(record => record.date),
+        values: records.records.map(record => cellNumber(record.cells.get(field.col)))
+      }] }]
+    }));
+  }
+
+  function niceScale(min, max, ticks = 4) {
+    if (min === max) { const pad = Math.abs(min) || 1; min -= pad; max += pad; }
+    const raw = (max - min) / ticks;
+    const magnitude = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map(n => n * magnitude).find(n => n >= raw);
+    const lo = Math.floor(min / step) * step;
+    const hi = Math.ceil(max / step) * step;
+    const values = [];
+    for (let v = lo; v <= hi + step / 2; v += step) values.push(Number(v.toPrecision(12)));
+    return { min: lo, max: hi, values };
+  }
+  function categoryLabel(value, short = false) {
+    if (value instanceof Date) return (short ? shortDate : dateFormat).format(value);
+    return value === null || value === undefined ? '' : String(value);
+  }
+  function renderChart(chart, index) {
+    const figure = element('figure', undefined, 'panel chart');
+    const heading = element('h2', chart.title);
+    heading.id = `chart-title-${index}`;
+    figure.append(heading);
+    const pie = chart.groups.find(group => group.type === 'pieChart' || group.type === 'doughnutChart' || group.type === 'ofPieChart');
+    if (pie) { renderPie(figure, pie); return figure; }
+
+    const length = Math.max(...chart.groups.flatMap(group => group.series.map(series => series.values.length)));
+    const categories = chart.groups.flatMap(group => group.series).find(series => series.categories?.length)?.categories ?? Array.from({ length }, (_, i) => i + 1);
+    const n = Math.max(length, categories.length);
+    const hasRight = chart.groups.some(group => group.right);
+    const W = 640, H = 300, left = 64, right = hasRight ? 64 : 18, top = 14, bottom = 42;
+    const plotW = W - left - right, plotH = H - top - bottom;
+    const scales = {};
+    for (const side of ['left', 'right']) {
+      const groups = chart.groups.filter(group => (side === 'right') === !!group.right);
+      if (!groups.length) continue;
+      const values = [];
+      let anchorZero = false;
+      for (const group of groups) {
+        if (group.type !== 'lineChart' && group.type !== 'scatterChart' && group.type !== 'radarChart') anchorZero = true;
+        if (group.stacked) {
+          for (let i = 0; i < n; i++) {
+            let pos = 0, neg = 0;
+            for (const series of group.series) { const v = series.values[i] ?? 0; if (v >= 0) pos += v; else neg += v; }
+            values.push(pos, neg);
+          }
+        } else values.push(...group.series.flatMap(series => series.values.filter(v => v !== null)));
+      }
+      if (!values.length) continue;
+      let min = Math.min(...values), max = Math.max(...values);
+      if (anchorZero) { min = Math.min(min, 0); max = Math.max(max, 0); }
+      const scale = niceScale(min, max);
+      scales[side] = { ...scale, format: groups[0].format, y: v => top + plotH - ((v - scale.min) / (scale.max - scale.min)) * plotH };
+    }
+    const svg = svgElement('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-labelledby': heading.id });
+    for (const [side, scale] of Object.entries(scales)) {
+      for (const value of scale.values) {
+        const y = scale.y(value);
+        if (side === 'left' || !scales.left) svg.append(svgElement('line', { x1: left, x2: W - right, y1: y, y2: y, class: 'gridline' }));
+        const label = svgElement('text', { x: side === 'left' ? left - 8 : W - right + 8, y: y + 4, 'text-anchor': side === 'left' ? 'end' : 'start' });
+        label.textContent = formatAxis(value, scale.format);
+        svg.append(label);
+      }
+    }
+    const band = plotW / Math.max(n, 1);
+    const x = i => left + band * (i + 0.5);
+    const labelEvery = Math.max(1, Math.ceil(n / 6));
+    for (let i = 0; i < n; i += labelEvery) {
+      const label = svgElement('text', { x: x(i), y: H - bottom + 18, 'text-anchor': 'middle' });
+      label.textContent = categoryLabel(categories[i], true);
+      svg.append(label);
+    }
+    svg.append(svgElement('line', { x1: left, x2: W - right, y1: top + plotH, y2: top + plotH, class: 'axisline' }));
+
+    const barGroups = chart.groups.filter(group => group.type === 'barChart');
+    const clusterCount = barGroups.reduce((sum, group) => sum + (group.stacked ? 1 : group.series.length), 0);
+    let cluster = 0;
+    const legend = [];
+    for (const group of chart.groups) {
+      const scale = scales[group.right ? 'right' : 'left'] ?? scales.left ?? scales.right;
+      if (!scale) continue;
+      const base = scale.y(Math.max(scale.min, Math.min(0, scale.max)));
+      if (group.type === 'barChart') {
+        const width = (band * 0.72) / Math.max(clusterCount, 1);
+        const offsets = new Array(n).fill(null).map(() => ({ pos: 0, neg: 0 }));
+        for (const series of group.series) {
+          for (let i = 0; i < n; i++) {
+            const v = series.values[i];
+            if (v === null || v === undefined) continue;
+            let y0 = 0, y1 = v;
+            if (group.stacked) {
+              const slot = offsets[i];
+              if (v >= 0) { y0 = slot.pos; slot.pos += v; y1 = slot.pos; } else { y0 = slot.neg; slot.neg += v; y1 = slot.neg; }
+            }
+            const top0 = scale.y(Math.max(y0, y1)), bottom0 = scale.y(Math.min(y0, y1));
+            const bx = x(i) - (band * 0.72) / 2 + width * cluster;
+            svg.append(svgElement('rect', { x: bx, y: top0, width: Math.max(width - 1, 1), height: Math.max(bottom0 - top0, 0.5), fill: series.color }));
+          }
+          if (!group.stacked) cluster++;
+          legend.push(series);
+        }
+        if (group.stacked) cluster++;
+      } else {
+        for (const series of group.series) {
+          let d = '', open = false;
+          const points = [];
+          series.values.forEach((v, i) => {
+            if (v === null || v === undefined) { open = false; return; }
+            d += `${open ? 'L' : 'M'}${x(i).toFixed(1)},${scale.y(v).toFixed(1)}`;
+            open = true;
+            points.push(i);
+          });
+          if (group.type === 'areaChart' && points.length) {
+            const area = `${d}L${x(points.at(-1)).toFixed(1)},${base}L${x(points[0]).toFixed(1)},${base}Z`;
+            svg.append(svgElement('path', { d: area, fill: series.color, 'fill-opacity': '.22', stroke: 'none' }));
+          }
+          svg.append(svgElement('path', { d, fill: 'none', stroke: series.color, 'stroke-width': 2.25, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+          if (points.length <= 1) for (const i of points) svg.append(svgElement('circle', { cx: x(i), cy: scale.y(series.values[i]), r: 3, fill: series.color }));
+          legend.push(series);
+        }
+      }
+    }
+    const cursor = svgElement('line', { y1: top, y2: top + plotH, class: 'cursor', visibility: 'hidden' });
+    const hit = svgElement('rect', { x: left, y: top, width: plotW, height: plotH, fill: 'transparent' });
+    svg.append(cursor, hit);
+    figure.append(svg);
+    const list = element('ul', undefined, 'legend');
+    for (const series of legend) {
+      const item = element('li');
+      const swatch = element('span');
+      swatch.style.background = series.color;
+      item.append(swatch, series.name);
+      list.append(item);
+    }
+    if (legend.length > 1 || !chart.title.includes(legend[0]?.name ?? '')) figure.append(list);
+    const readout = element('p', 'Tap the chart to see values.', 'readout muted');
+    readout.setAttribute('aria-live', 'polite');
+    figure.append(readout);
+    function inspect(event) {
+      const box = svg.getBoundingClientRect();
+      const px = (event.clientX - box.left) * (W / box.width);
+      const i = Math.max(0, Math.min(n - 1, Math.floor((px - left) / band)));
+      cursor.setAttribute('x1', x(i));
+      cursor.setAttribute('x2', x(i));
+      cursor.setAttribute('visibility', 'visible');
+      const parts = legend.map(series => {
+        const group = chart.groups.find(g => g.series.includes(series));
+        return `${series.name}: ${formatNumber(series.values[i], series.format || group.format)}`;
+      });
+      readout.textContent = `${categoryLabel(categories[i])} — ${parts.join(' · ')}`;
+    }
+    hit.addEventListener('pointermove', inspect);
+    hit.addEventListener('pointerdown', inspect);
+    return figure;
+  }
+  function formatAxis(value, format) {
+    if (format && /%/.test(format)) return formatNumber(value, '0%');
+    if (format && /[$€£¥]/.test(format) && Math.abs(value) >= 1000) {
+      const symbol = /[$€£¥]/.exec(format)[0];
+      return `${value < 0 ? '-' : ''}${symbol}${compact.format(Math.abs(value))}`;
+    }
+    return Math.abs(value) >= 1000 ? compact.format(value) : formatNumber(value, format);
+  }
+  function renderPie(figure, group) {
+    const series = group.series[0];
+    const values = series.values.map(v => Math.max(v ?? 0, 0));
+    const total = values.reduce((a, b) => a + b, 0);
+    const svg = svgElement('svg', { viewBox: '0 0 300 220', role: 'img', 'aria-labelledby': figure.querySelector('h2').id });
+    const list = element('ul', undefined, 'legend');
+    let angle = -Math.PI / 2;
+    values.forEach((value, i) => {
+      const color = palette[i % palette.length];
+      const label = categoryLabel(series.categories?.[i]) || `Item ${i + 1}`;
+      const item = element('li');
+      const swatch = element('span');
+      swatch.style.background = color;
+      item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${total ? ` (${Math.round(value / total * 100)}%)` : ''}`);
+      list.append(item);
+      if (!total || !value) return;
+      const sweep = value / total * Math.PI * 2;
+      const end = angle + sweep;
+      const [cx, cy, r] = [150, 110, 95];
+      const path = sweep >= Math.PI * 2 - 1e-6
+        ? `M${cx - r},${cy}a${r},${r} 0 1,0 ${r * 2},0a${r},${r} 0 1,0 ${-r * 2},0`
+        : `M${cx},${cy}L${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)}Z`;
+      svg.append(svgElement('path', { d: path, fill: color }));
+      angle = end;
+    });
+    if (group.doughnut) svg.append(svgElement('circle', { cx: 150, cy: 110, r: 48, fill: 'var(--card)' }));
+    figure.append(svg, list);
+  }
+
+  // ---------- Dated view ----------
+  function changeText(current, previous, format) {
+    const a = cellNumber(current), b = cellNumber(previous);
+    if (a === null || b === null) return null;
+    const diff = a - b;
+    if (Math.abs(diff) < 1e-9) return { text: 'No change', kind: 'flat' };
+    const percent = /%/.test(format || '');
+    const amount = percent ? `${(Math.abs(diff) * 100).toFixed(1)} pts` : formatNumber(Math.abs(diff), format?.split(';')[0]);
+    const relative = !percent && b !== 0 ? ` (${(diff / Math.abs(b) * 100).toFixed(1)}%)` : '';
+    return { text: `${diff > 0 ? '▲' : '▼'} ${amount}${relative}`, kind: diff > 0 ? 'up' : 'down' };
+  }
+  function renderSelection() {
+    const { records, fields } = model.records;
+    const record = records[selected];
+    const previous = records[selected - 1];
+    $('date').value = String(selected);
+    $('older').disabled = selected === 0;
+    $('newer').disabled = selected === records.length - 1;
+    $('date-meta').textContent = previous ? `Changes compared with ${dateFormat.format(previous.date)}.` : 'Earliest date in the workbook.';
+    $('fields').replaceChildren(...fields.filter(field => record.cells.has(field.col)).map(field => {
+      const cell = record.cells.get(field.col);
+      const box = element('div', undefined, 'field');
+      const value = element('dd', cellText(cell), field.numeric && cellNumber(cell) !== null ? '' : 'text');
+      const change = previous && changeText(cell, previous.cells.get(field.col), cell.z);
+      if (change) {
+        const note = element('span', change.text, `change ${change.kind}`);
+        note.append(element('span', ' since previous date', 'sr-only'));
+        value.append(note);
+      }
+      box.append(element('dt', field.label), value);
+      return box;
+    }));
+    for (const row of $('history').tBodies[0]?.rows ?? []) row.setAttribute('aria-selected', String(Number(row.dataset.index) === selected));
+  }
+  function renderHistory() {
+    const { records, fields, dateLabel } = model.records;
+    const table = $('history');
+    const head = table.createTHead();
+    head.replaceChildren();
+    const headRow = head.insertRow();
+    for (const label of [dateLabel, ...fields.map(field => field.label)]) {
+      const th = element('th', label);
+      th.scope = 'col';
+      headRow.append(th);
+    }
+    const body = table.tBodies[0] ?? table.createTBody();
+    body.replaceChildren();
+    for (let i = records.length - 1; i >= 0; i--) {
+      const row = body.insertRow();
+      row.dataset.index = String(i);
+      const th = element('th', dateFormat.format(records[i].date));
+      th.scope = 'row';
+      row.append(th);
+      for (const field of fields) row.append(element('td', cellText(records[i].cells.get(field.col)) || '—'));
+      row.addEventListener('click', () => {
+        selected = i;
+        renderSelection();
+        $('by-date-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+    $('history-count').textContent = `· ${records.length}`;
+  }
+  function render() {
+    const { records } = model.records;
+    const charts = model.charts.length ? model.charts : fallbackCharts(model.records);
+    $('charts').replaceChildren(...charts.map(renderChart));
+    $('date').replaceChildren(...records.map((record, i) => element('option', dateFormat.format(record.date))).map((option, i) => { option.value = String(i); return option; }).reverse());
+    renderHistory();
+    renderSelection();
+    $('dashboard').hidden = false;
+  }
+
+  function loadWorkbook(buffer, sourceLabel) {
+    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true, cellNF: true, bookFiles: true });
+    const records = readRecords(workbook);
+    let charts = [];
+    try { charts = readCharts(workbook); } catch (error) { console.warn('Charts could not be read.', error); }
+    const keepDate = model && model.records.records[selected]?.date?.getTime();
+    model = { records, charts };
+    const same = keepDate === undefined ? -1 : records.records.findIndex(record => record.date.getTime() === keepDate);
+    selected = same >= 0 ? same : records.records.length - 1;
+    render();
+    $('setup').hidden = true;
+    setStatus(sourceLabel);
+    return model;
+  }
+
+  // ---------- Sources ----------
+  $('open').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async () => {
+    const file = $('file').files[0];
+    $('file').value = '';
+    if (!file) return;
+    setStatus(`Reading ${file.name}…`);
+    try {
+      loadWorkbook(await file.arrayBuffer(), `${file.name} · opened ${new Date().toLocaleString()}`);
+    } catch (error) {
+      setStatus(`Could not read ${file.name}. ${error.message}`, true);
+    }
+  });
+
+  const scopes = ['Files.Read'];
+  let msalApp = null;
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('The sign-in library could not be loaded.'));
+      document.head.append(script);
+    });
+  }
+  async function token() {
+    const account = msalApp.getActiveAccount() ?? msalApp.getAllAccounts()[0];
+    if (!account) { await msalApp.loginRedirect({ scopes }); return null; }
+    try {
+      return (await msalApp.acquireTokenSilent({ scopes, account })).accessToken;
+    } catch (error) {
+      if (error instanceof msal.InteractionRequiredAuthError) { await msalApp.acquireTokenRedirect({ scopes, account }); return null; }
+      throw error;
+    }
+  }
+  async function loadFromOneDrive() {
+    $('refresh').disabled = true;
+    setStatus('Loading MarginCalculator.xlsx from OneDrive…');
+    try {
+      const accessToken = await token();
+      if (!accessToken) return;
+      const itemUrl = `https://graph.microsoft.com/v1.0/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(config.itemId)}`;
+      const meta = await fetch(itemUrl, { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' });
+      if (!meta.ok) throw new Error(meta.status === 404 ? 'The workbook was not found. Check driveId and itemId in config.js.' : `OneDrive returned HTTP ${meta.status}.`);
+      const item = await meta.json();
+      const download = await fetch(item['@microsoft.graph.downloadUrl'], { cache: 'no-store' });
+      if (!download.ok) throw new Error(`The download failed with HTTP ${download.status}.`);
+      const modified = item.lastModifiedDateTime ? new Date(item.lastModifiedDateTime).toLocaleString() : 'unknown';
+      loadWorkbook(await download.arrayBuffer(), `${item.name} · saved ${modified} · fetched ${new Date().toLocaleTimeString()}`);
+    } catch (error) {
+      setStatus(`${model ? 'Refresh failed; showing the previous data.' : 'Could not load the workbook.'} ${error.message}`, true);
+    } finally {
+      $('refresh').disabled = false;
+    }
+  }
+  async function initOneDrive() {
+    if (!config.clientId) { $('setup').hidden = false; return; }
+    try {
+      await loadScript('vendor/msal-browser.min.js');
+      const page = new URL(location.pathname, location.origin).href;
+      msalApp = new msal.PublicClientApplication({
+        auth: { clientId: config.clientId, authority: 'https://login.microsoftonline.com/consumers', redirectUri: new URL('redirect.html', page).href, postLogoutRedirectUri: page },
+        cache: { cacheLocation: 'localStorage' },
+        system: { allowPlatformBroker: false }
+      });
+      await msalApp.initialize();
+      const result = await msalApp.handleRedirectPromise();
+      const account = result?.account ?? msalApp.getAllAccounts()[0];
+      if (account) msalApp.setActiveAccount(account);
+      $('connect').hidden = !!account;
+      $('refresh').hidden = !account;
+      if (!account) { setStatus('Connect OneDrive to load your workbook automatically, or open it from Files.'); return; }
+      $('account').hidden = false;
+      $('account').replaceChildren(`Signed in as ${account.username} · `);
+      const signOut = element('button', 'Sign out', 'link-button');
+      signOut.type = 'button';
+      signOut.addEventListener('click', () => msalApp.logoutRedirect({ account }));
+      $('account').append(signOut);
+      await loadFromOneDrive();
+    } catch (error) {
+      setStatus(`OneDrive sign-in failed. ${error.message}`, true);
+      $('connect').hidden = false;
+    }
+  }
+  $('connect').addEventListener('click', async () => {
+    try { await msalApp.loginRedirect({ scopes }); } catch (error) { setStatus(`OneDrive sign-in failed. ${error.message}`, true); }
+  });
+  $('refresh').addEventListener('click', loadFromOneDrive);
+  $('date').addEventListener('change', () => { selected = Number($('date').value); renderSelection(); });
+  $('older').addEventListener('click', () => { if (selected > 0) { selected--; renderSelection(); } });
+  $('newer').addEventListener('click', () => { if (model && selected < model.records.records.length - 1) { selected++; renderSelection(); } });
+  $('theme').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    themePreference = button.value;
+    applyTheme();
+    try { localStorage.setItem(themeKey, themePreference); } catch {}
+  });
+  initOneDrive();
+</script>
+</body>
+</html>
