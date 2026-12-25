@@ -549,6 +549,12 @@
     const pie = chart.groups.find(group => group.type === 'pieChart' || group.type === 'doughnutChart' || group.type === 'ofPieChart');
     if (pie) { renderPie(figure, pie); return figure; }
 
+    // Charts often reference extra blank rows reserved for future entries; drop them so the data fills the width.
+    const filled = value => value !== null && value !== undefined && value !== '';
+    const lastPoint = Math.max(...chart.groups.flatMap(group => group.series.map(series => series.values.findLastIndex(filled))));
+    if (lastPoint >= 0) {
+      chart = { ...chart, groups: chart.groups.map(group => ({ ...group, series: group.series.map(series => ({ ...series, values: series.values.slice(0, lastPoint + 1), categories: series.categories?.slice(0, lastPoint + 1) ?? null })) })) };
+    }
     const length = Math.max(...chart.groups.flatMap(group => group.series.map(series => series.values.length)));
     const categories = chart.groups.flatMap(group => group.series).find(series => series.categories?.length)?.categories ?? Array.from({ length }, (_, i) => i + 1);
     const n = Math.max(length, categories.length);
