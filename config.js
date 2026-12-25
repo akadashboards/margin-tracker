@@ -7,12 +7,12 @@ window.MARGIN_TRACKER_CONFIG = {
   driveId: 'E94C8061BDD9BBD1',
   itemId: 'E94C8061BDD9BBD1!sf4c650ed26174ce5a71da669e549d9da',
   // Values shown in "Portfolio by date", in this order (labels as they appear in the workbook).
-  // Any other columns from the dated table are listed after these.
+  // Only these are shown; remove the list to show every column of the dated table.
   fields: [
     'Gross Account Value',
     'Net Account Value',
     'Margin Balance',
-    'Max Available for Withdrawal',
-    'Margin Equity %'
+    'Margin Equity %',
+    'Max Available for Withdrawal'
   ]
 };

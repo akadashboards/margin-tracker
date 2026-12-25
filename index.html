@@ -335,8 +335,7 @@
       }
       ordered.push({ col, label: String(wanted).trim(), numeric: true });
     });
-    const rest = records.fields.filter(field => !ordered.includes(field));
-    return { ...records, fields: [...ordered, ...rest] };
+    return { ...records, fields: ordered.length ? ordered : records.fields };
   }
 
   // ---------- Charts ----------
