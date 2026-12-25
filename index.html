@@ -65,10 +65,17 @@
   th, td { padding:.5rem .65rem; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
   th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:var(--card); }
   thead th { color:var(--muted); font-weight:600; }
-  tbody tr { cursor:pointer; }
-  tbody tr[aria-selected="true"] td { background:color-mix(in srgb, var(--accent) 16%, var(--card)); }
-  tbody tr:last-child td { border-bottom:0; }
+  tbody tr:last-child td, tbody tr:last-child th { border-bottom:0; }
+  tbody th { font-weight:600; }
   details > summary { cursor:pointer; font-weight:700; }
+  .days { display:grid; gap:8px; margin-top:12px; }
+  .day { border:1px solid var(--line); border-radius:10px; padding:.6rem .8rem; }
+  .day[data-selected="true"] { border-color:var(--accent); }
+  .day > summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-weight:600; }
+  .day > summary .summary-values { color:var(--muted); font-weight:500; font-size:.85rem; font-variant-numeric:tabular-nums; }
+  .day-actions { margin-top:10px; }
+  .link-button { background:none; border:0; padding:0; color:var(--accent); font:inherit; font-size:.85rem; cursor:pointer; text-decoration:underline; }
+  .day dl.fields { margin-top:10px; }
   footer { margin-top:24px; font-size:.8rem; color:var(--muted); }
   [hidden] { display:none !important; }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -131,7 +138,7 @@
     <section class="panel">
       <details id="history-panel">
         <summary>All dates <small id="history-count"></small></summary>
-        <div class="table-wrap"><table id="history"></table></div>
+        <div class="days" id="history"></div>
       </details>
     </section>
   </div>
@@ -318,6 +325,42 @@
       if (values.size) return values;
     }
     return values;
+  }
+  // A date block is a header row of labels, a row with the date in its first column,
+  // then labelled rows until the next blank label, date or repeated header.
+  function readDateBlocks(workbook, records) {
+    const wanted = new Set(records.records.map(record => dayKey(record.date)));
+    let best = new Map();
+    for (const name of workbook.SheetNames) {
+      const sheet = workbook.Sheets[name];
+      if (!sheet?.['!ref']) continue;
+      const range = XLSX.utils.decode_range(sheet['!ref']);
+      const at = (r, c) => sheet[XLSX.utils.encode_cell({ r, c })];
+      const blocks = new Map();
+      for (const key of Object.keys(sheet)) {
+        const cell = sheet[key];
+        if (key[0] === '!' || cell?.t !== 'd' || Number.isNaN(cell.v.getTime())) continue;
+        const { r, c } = XLSX.utils.decode_cell(key);
+        const id = dayKey(cell.v);
+        if (!wanted.has(id) || blocks.has(id) || r === range.s.r) continue;
+        const corner = at(r - 1, c);
+        if (corner?.t !== 's') continue;
+        let last = c;
+        for (let col = c + 1; col <= range.e.c; col++) if (at(r - 1, col)?.t === 's') last = col;
+        if (last === c) continue;
+        const columns = Array.from({ length: last - c }, (_, i) => c + 1 + i);
+        const rows = [{ label: dateFormat.format(cell.v), cells: columns.map(col => at(r, col)) }];
+        for (let row = r + 1; row <= range.e.r; row++) {
+          const label = at(row, c);
+          if (label?.t !== 's' || !label.v.trim() || label.v === corner.v) break;
+          rows.push({ label: label.v.trim(), cells: columns.map(col => at(row, col)) });
+        }
+        if (rows.length < 2) continue;
+        blocks.set(id, { header: [corner.v.trim(), ...columns.map(col => cellText(at(r - 1, col)))], rows });
+      }
+      if (blocks.size > best.size) best = blocks;
+    }
+    return best;
   }
   function applyFieldOrder(workbook, records, labels) {
     if (!Array.isArray(labels) || !labels.length) return records;
@@ -880,34 +923,68 @@
       box.append(element('dt', field.label), value);
       return box;
     }));
-    for (const row of $('history').tBodies[0]?.rows ?? []) row.setAttribute('aria-selected', String(Number(row.dataset.index) === selected));
+    for (const day of $('history').children) day.dataset.selected = String(Number(day.dataset.index) === selected);
   }
-  function renderHistory() {
-    const { records, fields, dateLabel } = model.records;
-    const table = $('history');
-    const head = table.createTHead();
-    head.replaceChildren();
-    const headRow = head.insertRow();
-    for (const label of [dateLabel, ...fields.map(field => field.label)]) {
+  function blockTable(block) {
+    const wrap = element('div', undefined, 'table-wrap');
+    const table = element('table');
+    const headRow = table.createTHead().insertRow();
+    for (const label of block.header) {
       const th = element('th', label);
       th.scope = 'col';
       headRow.append(th);
     }
-    const body = table.tBodies[0] ?? table.createTBody();
-    body.replaceChildren();
-    for (let i = records.length - 1; i >= 0; i--) {
-      const row = body.insertRow();
-      row.dataset.index = String(i);
-      const th = element('th', dateFormat.format(records[i].date));
+    const body = table.createTBody();
+    for (const row of block.rows) {
+      const tr = body.insertRow();
+      const th = element('th', row.label);
       th.scope = 'row';
-      row.append(th);
-      for (const field of fields) row.append(element('td', cellText(records[i].cells.get(field.col)) || '—'));
-      row.addEventListener('click', () => {
-        selected = i;
-        renderSelection();
-        $('by-date-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      tr.append(th, ...row.cells.map(cell => element('td', cellText(cell))));
     }
+    wrap.append(table);
+    return wrap;
+  }
+  function fieldList(record) {
+    const list = element('dl', undefined, 'fields');
+    for (const field of model.records.fields) {
+      const box = element('div', undefined, 'field');
+      box.append(element('dt', field.label), element('dd', cellText(record.cells.get(field.col)) || '—'));
+      list.append(box);
+    }
+    return list;
+  }
+  function renderHistory() {
+    const { records, fields } = model.records;
+    const summaryFields = fields.slice(0, 2);
+    const days = [];
+    for (let i = records.length - 1; i >= 0; i--) {
+      const record = records[i];
+      const day = element('details', undefined, 'day');
+      day.dataset.index = String(i);
+      const summary = element('summary');
+      summary.append(
+        element('span', dateFormat.format(record.date)),
+        element('span', summaryFields.map(field => cellText(record.cells.get(field.col))).filter(Boolean).join(' · '), 'summary-values')
+      );
+      day.append(summary);
+      day.addEventListener('toggle', () => {
+        if (!day.open || day.dataset.built) return;
+        day.dataset.built = 'true';
+        const block = model.blocks?.get(dayKey(record.date));
+        const show = element('button', 'Show in Portfolio by date', 'link-button');
+        show.type = 'button';
+        show.addEventListener('click', () => {
+          selected = i;
+          renderSelection();
+          $('by-date-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        const actions = element('div', undefined, 'day-actions');
+        actions.append(show);
+        day.append(block ? blockTable(block) : fieldList(record), actions);
+      });
+      days.push(day);
+    }
+    $('history').replaceChildren(...days);
     $('history-count').textContent = `· ${records.length}`;
   }
   function render() {
@@ -924,10 +1001,12 @@
   function loadWorkbook(buffer, sourceLabel) {
     const workbook = XLSX.read(buffer, { type: 'array', cellDates: true, cellNF: true, bookFiles: true });
     const records = applyFieldOrder(workbook, readRecords(workbook), config.fields);
+    let blocks = new Map();
+    try { blocks = readDateBlocks(workbook, records); } catch (error) { console.warn('Date blocks could not be read.', error); }
     let charts = [];
     try { charts = readCharts(workbook); } catch (error) { console.warn('Charts could not be read.', error); }
     const keepDate = model && model.records.records[selected]?.date?.getTime();
-    model = { records, charts };
+    model = { records, charts, blocks };
     const same = keepDate === undefined ? -1 : records.records.findIndex(record => record.date.getTime() === keepDate);
     selected = same >= 0 ? same : records.records.length - 1;
     render();
