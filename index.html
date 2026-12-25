@@ -773,7 +773,19 @@
             item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${shownTotal ? ` (${Math.round(value / shownTotal * 100)}%)` : ''}`);
             list.append(item);
           }
-          if (value) svg.append(svgElement('path', { d: slice(outer, inner, start, end), fill: color }));
+          if (!value) return;
+          if (isNeedle) {
+            // Draw a tapered needle with a hub instead of Excel's thin pie slice.
+            const a = (start + end) / 2, tip = r - 2, half = 5, hub = 7;
+            const side = a + Math.PI / 2;
+            const base = sign => `${cx + half * sign * Math.cos(side)},${cy + half * sign * Math.sin(side)}`;
+            svg.append(svgElement('path', { d: `M${base(1)}L${point(tip, a)}L${base(-1)}Z`, fill: color, class: 'needle' }));
+            svg.append(svgElement('circle', { cx, cy, r: hub, fill: color, class: 'needle' }));
+            include(tip, a);
+            for (let q = 0; q < 4; q++) include(hub, q * Math.PI / 2);
+            return;
+          }
+          svg.append(svgElement('path', { d: slice(outer, inner, start, end), fill: color }));
         });
       });
     }
