@@ -68,14 +68,15 @@
   tbody tr:last-child td, tbody tr:last-child th { border-bottom:0; }
   tbody th { font-weight:600; }
   details > summary { cursor:pointer; font-weight:700; }
-  .days { display:grid; gap:8px; margin-top:12px; }
-  .day { border:1px solid var(--line); border-radius:10px; padding:.6rem .8rem; }
+  .days { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; margin-top:12px; }
+  .day { min-width:0; border:1px solid var(--line); border-radius:10px; padding:.6rem .8rem; }
   .day[data-selected="true"] { border-color:var(--accent); }
   .day > summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-weight:600; }
   .day > summary .summary-values { color:var(--muted); font-weight:500; font-size:.85rem; font-variant-numeric:tabular-nums; }
   .day-actions { margin-top:10px; }
   .link-button { background:none; border:0; padding:0; color:var(--accent); font:inherit; font-size:.85rem; cursor:pointer; text-decoration:underline; }
   .day dl.fields { margin-top:10px; }
+  .day tbody th:first-child { white-space:normal; min-width:8.5rem; max-width:11rem; }
   footer { margin-top:24px; font-size:.8rem; color:var(--muted); }
   [hidden] { display:none !important; }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
