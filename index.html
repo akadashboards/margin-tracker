@@ -560,8 +560,8 @@
       figure.append(element('p', `${chart.unsupported} Open the workbook in Excel to see it.`, 'muted'));
       return figure;
     }
-    const pie = chart.groups.find(group => group.type === 'pieChart' || group.type === 'doughnutChart' || group.type === 'ofPieChart');
-    if (pie) { renderPie(figure, pie); return figure; }
+    const round = chart.groups.filter(group => group.type === 'pieChart' || group.type === 'doughnutChart' || group.type === 'ofPieChart');
+    if (round.length) { renderPie(figure, round); return figure; }
 
     // Charts often reference extra blank rows reserved for future entries; drop them so the data fills the width.
     const filled = value => value !== null && value !== undefined && value !== '';
@@ -719,48 +719,64 @@
     }
     return Math.abs(value) >= 1000 ? compact.format(value) : formatNumber(value, format);
   }
-  function renderPie(figure, group) {
-    const series = group.series[0];
-    const points = series.points ?? new Map();
-    const values = series.values.map(v => Math.max(v ?? 0, 0));
-    const total = values.reduce((a, b) => a + b, 0);
-    const shownTotal = values.reduce((sum, value, i) => sum + (points.get(i)?.hidden ? 0 : value), 0);
+  function renderPie(figure, groups) {
     const svg = svgElement('svg', { role: 'img', 'aria-labelledby': figure.querySelector('h2').id });
     const list = element('ul', undefined, 'legend');
     const [cx, cy, r] = [150, 110, 95];
-    const inner = group.doughnut ? r * Math.min(Math.max(group.holeSize || 50, 10), 90) / 100 : 0;
     const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     const include = (radius, a) => {
       const x = cx + radius * Math.cos(a), y = cy + radius * Math.sin(a);
       box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x);
       box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y);
     };
-    // Excel measures the first slice angle clockwise from 12 o'clock.
-    let angle = -Math.PI / 2 + (group.firstSliceAngle || 0) * Math.PI / 180;
-    values.forEach((value, i) => {
-      const style = points.get(i) ?? {};
-      const sweep = total ? value / total * Math.PI * 2 : 0;
-      const start = angle, end = angle + sweep;
-      angle = end;
-      if (style.hidden) return;
-      const color = style.color || palette[i % palette.length];
-      const label = categoryLabel(series.categories?.[i]) || `Item ${i + 1}`;
-      const item = element('li');
-      const swatch = element('span');
-      swatch.style.background = color;
-      item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${shownTotal ? ` (${Math.round(value / shownTotal * 100)}%)` : ''}`);
-      list.append(item);
-      if (!value) return;
-      const path = sweep >= Math.PI * 2 - 1e-6
-        ? `M${cx - r},${cy}a${r},${r} 0 1,0 ${r * 2},0a${r},${r} 0 1,0 ${-r * 2},0`
-        : `M${cx},${cy}L${cx + r * Math.cos(start)},${cy + r * Math.sin(start)}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)}Z`;
-      svg.append(svgElement('path', { d: path, fill: color }));
-      for (const radius of [r, inner]) {
+    const point = (radius, a) => `${cx + radius * Math.cos(a)},${cy + radius * Math.sin(a)}`;
+    function slice(outer, inner, start, end) {
+      const sweep = Math.min(end - start, Math.PI * 2 - 1e-4);
+      end = start + sweep;
+      const large = sweep > Math.PI ? 1 : 0;
+      for (const radius of [outer, inner]) {
         include(radius, start); include(radius, end);
         for (let q = Math.ceil(start / (Math.PI / 2)) * (Math.PI / 2); q < end; q += Math.PI / 2) include(radius, q);
       }
-    });
-    if (group.doughnut) svg.append(svgElement('circle', { cx, cy, r: inner, fill: 'var(--card)' }));
+      return inner > 0
+        ? `M${point(outer, start)}A${outer},${outer} 0 ${large} 1 ${point(outer, end)}L${point(inner, end)}A${inner},${inner} 0 ${large} 0 ${point(inner, start)}Z`
+        : `M${cx},${cy}L${point(outer, start)}A${outer},${outer} 0 ${large} 1 ${point(outer, end)}Z`;
+    }
+    // Gauges overlay a pie "needle" (one thin visible slice) on a doughnut; the doughnut supplies the legend.
+    const legendGroup = groups.find(group => group.doughnut) ?? groups[0];
+    for (const group of [...groups].sort((a, b) => (b.doughnut ? 1 : 0) - (a.doughnut ? 1 : 0))) {
+      const isNeedle = group !== legendGroup && !group.doughnut;
+      const rings = group.doughnut ? group.series : group.series.slice(0, 1);
+      const hole = group.doughnut ? r * Math.min(Math.max(group.holeSize || 50, 10), 90) / 100 : 0;
+      const ringWidth = (r - hole) / rings.length;
+      rings.forEach((series, ringIndex) => {
+        const points = series.points ?? new Map();
+        const values = series.values.map(v => Math.max(v ?? 0, 0));
+        const total = values.reduce((a, b) => a + b, 0);
+        const shownTotal = values.reduce((sum, value, i) => sum + (points.get(i)?.hidden ? 0 : value), 0);
+        const inner = group.doughnut ? hole + ringWidth * ringIndex : 0;
+        const outer = group.doughnut ? inner + ringWidth : r;
+        // Excel measures the first slice angle clockwise from 12 o'clock.
+        let angle = -Math.PI / 2 + (group.firstSliceAngle || 0) * Math.PI / 180;
+        values.forEach((value, i) => {
+          const style = points.get(i) ?? {};
+          const start = angle, end = angle + (total ? value / total * Math.PI * 2 : 0);
+          angle = end;
+          if (style.hidden) return;
+          let color = style.color || palette[i % palette.length];
+          if (isNeedle && /^#(?:[0-3][0-9a-f]){3}$/i.test(color)) color = 'var(--text)';
+          if (group === legendGroup && ringIndex === 0) {
+            const item = element('li');
+            const swatch = element('span');
+            swatch.style.background = color;
+            const label = categoryLabel(series.categories?.[i]) || `Item ${i + 1}`;
+            item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${shownTotal ? ` (${Math.round(value / shownTotal * 100)}%)` : ''}`);
+            list.append(item);
+          }
+          if (value) svg.append(svgElement('path', { d: slice(outer, inner, start, end), fill: color }));
+        });
+      });
+    }
     // Crop to the visible slices so a half-doughnut gauge doesn't leave an empty half.
     const pad = 6;
     const view = Number.isFinite(box.x0) ? [box.x0 - pad, box.y0 - pad, box.x1 - box.x0 + pad * 2, box.y1 - box.y0 + pad * 2] : [0, 0, 300, 220];
