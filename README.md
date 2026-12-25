@@ -25,3 +25,7 @@ OneDrive “anyone with the link” shares can’t be downloaded anonymously by 
 ## Libraries
 
 `vendor/` contains pinned, same-origin copies of [SheetJS](https://sheetjs.com/) 0.20.3 and [MSAL.js](https://github.com/AzureAD/microsoft-authentication-library-for-js) (`@azure/msal-browser` 5.32.0), with their licenses.
+
+## Azure
+Link to the Margin Tracker Enterprise App
+[Margin Tracker - Microsoft Entra admin center](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Overview/appId/d013b578-dd85-418d-8e6c-d76477020cdf/objectId/fd300323-600e-400b-b350-9f32c6d7e22a/isMSAApp~/false/defaultBlade/Overview/appSignInAudience/AzureADMyOrg/servicePrincipalCreated~/true)
