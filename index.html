@@ -367,15 +367,27 @@
       })
     };
   }
-  function seriesColor(ser, index) {
-    const props = kid(ser, 'spPr');
-    const fill = props && (kid(kid(props, 'ln'), 'solidFill') || kid(props, 'solidFill'));
+  function fillColor(fill) {
     const rgb = fill && kid(fill, 'srgbClr')?.getAttribute('val');
     if (rgb && /^[0-9a-f]{6}$/i.test(rgb)) return `#${rgb}`;
     const scheme = fill && kid(fill, 'schemeClr')?.getAttribute('val');
     const accent = scheme && /^accent([1-6])$/.exec(scheme);
-    if (accent) return palette[Number(accent[1]) - 1];
-    return palette[Number(attr(ser, 'idx') ?? index) % palette.length];
+    return accent ? palette[Number(accent[1]) - 1] : null;
+  }
+  function seriesColor(ser, index) {
+    const props = kid(ser, 'spPr');
+    const fill = props && (kid(kid(props, 'ln'), 'solidFill') || kid(props, 'solidFill'));
+    return fillColor(fill) || palette[Number(attr(ser, 'idx') ?? index) % palette.length];
+  }
+  // Per-slice formatting; slices with "No fill" (e.g. the hidden half of a gauge) are marked hidden.
+  function pointStyles(ser) {
+    const styles = new Map();
+    for (const point of kids(ser, 'dPt')) {
+      const props = kid(point, 'spPr');
+      if (!props) continue;
+      styles.set(Number(attr(point, 'idx')), kid(props, 'noFill') ? { hidden: true } : { color: fillColor(kid(props, 'solidFill')) });
+    }
+    return styles;
   }
   function readChart(workbook, path, sheetName) {
     const doc = parseXml(part(workbook, path) || '');
@@ -405,7 +417,7 @@
         if (!name && tx) name = kid(tx, 'v')?.textContent ?? '';
         const categories = readData(workbook, kid(ser, 'cat') || kid(ser, 'xVal'), 'category');
         const values = readData(workbook, kid(ser, 'val') || kid(ser, 'yVal'), 'number');
-        return values && { name: name || `Series ${i + 1}`, color: seriesColor(ser, groups.length + i), categories: categories?.values ?? null, values: values.values, format: values.format };
+        return values && { name: name || `Series ${i + 1}`, color: seriesColor(ser, groups.length + i), points: pointStyles(ser), categories: categories?.values ?? null, values: values.values, format: values.format };
       }).filter(Boolean);
       if (!series.length) continue;
       groups.push({
@@ -414,6 +426,8 @@
         stacked: /stacked/i.test(attr(group, 'grouping') || ''),
         percent: attr(group, 'grouping') === 'percentStacked',
         doughnut: type === 'doughnutChart',
+        firstSliceAngle: Number(attr(group, 'firstSliceAng') ?? 0),
+        holeSize: Number(attr(group, 'holeSize') ?? 50),
         right: valueAxis?.position === 'r',
         format: (valueAxis?.linked ? null : valueAxis?.format) || series[0].format,
         series
@@ -707,30 +721,52 @@
   }
   function renderPie(figure, group) {
     const series = group.series[0];
+    const points = series.points ?? new Map();
     const values = series.values.map(v => Math.max(v ?? 0, 0));
     const total = values.reduce((a, b) => a + b, 0);
-    const svg = svgElement('svg', { viewBox: '0 0 300 220', role: 'img', 'aria-labelledby': figure.querySelector('h2').id });
+    const shownTotal = values.reduce((sum, value, i) => sum + (points.get(i)?.hidden ? 0 : value), 0);
+    const svg = svgElement('svg', { role: 'img', 'aria-labelledby': figure.querySelector('h2').id });
     const list = element('ul', undefined, 'legend');
-    let angle = -Math.PI / 2;
+    const [cx, cy, r] = [150, 110, 95];
+    const inner = group.doughnut ? r * Math.min(Math.max(group.holeSize || 50, 10), 90) / 100 : 0;
+    const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const include = (radius, a) => {
+      const x = cx + radius * Math.cos(a), y = cy + radius * Math.sin(a);
+      box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x);
+      box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y);
+    };
+    // Excel measures the first slice angle clockwise from 12 o'clock.
+    let angle = -Math.PI / 2 + (group.firstSliceAngle || 0) * Math.PI / 180;
     values.forEach((value, i) => {
-      const color = palette[i % palette.length];
+      const style = points.get(i) ?? {};
+      const sweep = total ? value / total * Math.PI * 2 : 0;
+      const start = angle, end = angle + sweep;
+      angle = end;
+      if (style.hidden) return;
+      const color = style.color || palette[i % palette.length];
       const label = categoryLabel(series.categories?.[i]) || `Item ${i + 1}`;
       const item = element('li');
       const swatch = element('span');
       swatch.style.background = color;
-      item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${total ? ` (${Math.round(value / total * 100)}%)` : ''}`);
+      item.append(swatch, `${label}: ${formatNumber(series.values[i], series.format || group.format)}${shownTotal ? ` (${Math.round(value / shownTotal * 100)}%)` : ''}`);
       list.append(item);
-      if (!total || !value) return;
-      const sweep = value / total * Math.PI * 2;
-      const end = angle + sweep;
-      const [cx, cy, r] = [150, 110, 95];
+      if (!value) return;
       const path = sweep >= Math.PI * 2 - 1e-6
         ? `M${cx - r},${cy}a${r},${r} 0 1,0 ${r * 2},0a${r},${r} 0 1,0 ${-r * 2},0`
-        : `M${cx},${cy}L${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)}Z`;
+        : `M${cx},${cy}L${cx + r * Math.cos(start)},${cy + r * Math.sin(start)}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)}Z`;
       svg.append(svgElement('path', { d: path, fill: color }));
-      angle = end;
+      for (const radius of [r, inner]) {
+        include(radius, start); include(radius, end);
+        for (let q = Math.ceil(start / (Math.PI / 2)) * (Math.PI / 2); q < end; q += Math.PI / 2) include(radius, q);
+      }
     });
-    if (group.doughnut) svg.append(svgElement('circle', { cx: 150, cy: 110, r: 48, fill: 'var(--card)' }));
+    if (group.doughnut) svg.append(svgElement('circle', { cx, cy, r: inner, fill: 'var(--card)' }));
+    // Crop to the visible slices so a half-doughnut gauge doesn't leave an empty half.
+    const pad = 6;
+    const view = Number.isFinite(box.x0) ? [box.x0 - pad, box.y0 - pad, box.x1 - box.x0 + pad * 2, box.y1 - box.y0 + pad * 2] : [0, 0, 300, 220];
+    svg.setAttribute('viewBox', view.map(n => Math.round(n * 10) / 10).join(' '));
+    svg.style.maxWidth = '420px';
+    svg.style.margin = '0 auto';
     figure.append(svg, list);
   }
 
