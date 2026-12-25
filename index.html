@@ -288,6 +288,57 @@
     return { sheetName: name, dateLabel, fields, records };
   }
 
+  // Values that aren't columns of the dated table can live in per-date blocks elsewhere
+  // (a date cell with labelled rows beneath it). Use the row's last number as the day's value.
+  const dayKey = date => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  const normalLabel = text => String(text).trim().replace(/\s+/g, ' ').toLowerCase();
+  function findBlockValues(workbook, label) {
+    const values = new Map();
+    for (const name of workbook.SheetNames) {
+      const sheet = workbook.Sheets[name];
+      if (!sheet?.['!ref']) continue;
+      const range = XLSX.utils.decode_range(sheet['!ref']);
+      for (const key of Object.keys(sheet)) {
+        const cell = sheet[key];
+        if (key[0] === '!' || cell?.t !== 's' || normalLabel(cell.v) !== label) continue;
+        const { r, c } = XLSX.utils.decode_cell(key);
+        let date = null;
+        for (let up = r - 1; up >= Math.max(range.s.r, r - 15) && !date; up--) {
+          const above = sheet[XLSX.utils.encode_cell({ r: up, c })];
+          if (above?.t === 'd' && !Number.isNaN(above.v.getTime())) date = above.v;
+        }
+        if (!date) continue;
+        let value = null;
+        for (let col = range.e.c; col > c && !value; col--) {
+          const candidate = sheet[XLSX.utils.encode_cell({ r, c: col })];
+          if (cellNumber(candidate) !== null) value = candidate;
+        }
+        if (value && !values.has(dayKey(date))) values.set(dayKey(date), value);
+      }
+      if (values.size) return values;
+    }
+    return values;
+  }
+  function applyFieldOrder(workbook, records, labels) {
+    if (!Array.isArray(labels) || !labels.length) return records;
+    const ordered = [];
+    labels.forEach((wanted, i) => {
+      const label = normalLabel(wanted);
+      const existing = records.fields.find(field => normalLabel(field.label) === label);
+      if (existing) { ordered.push(existing); return; }
+      const values = findBlockValues(workbook, label);
+      if (!values.size) return;
+      const col = `extra-${i}`;
+      for (const record of records.records) {
+        const cell = values.get(dayKey(record.date));
+        if (cell) record.cells.set(col, cell);
+      }
+      ordered.push({ col, label: String(wanted).trim(), numeric: true });
+    });
+    const rest = records.fields.filter(field => !ordered.includes(field));
+    return { ...records, fields: [...ordered, ...rest] };
+  }
+
   // ---------- Charts ----------
   function sheetPaths(workbook) {
     const doc = parseXml(part(workbook, 'xl/workbook.xml') || '');
@@ -873,7 +924,7 @@
 
   function loadWorkbook(buffer, sourceLabel) {
     const workbook = XLSX.read(buffer, { type: 'array', cellDates: true, cellNF: true, bookFiles: true });
-    const records = readRecords(workbook);
+    const records = applyFieldOrder(workbook, readRecords(workbook), config.fields);
     let charts = [];
     try { charts = readCharts(workbook); } catch (error) { console.warn('Charts could not be read.', error); }
     const keepDate = model && model.records.records[selected]?.date?.getTime();

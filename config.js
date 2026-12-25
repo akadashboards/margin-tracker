@@ -5,5 +5,14 @@ window.MARGIN_TRACKER_CONFIG = {
   clientId: 'd013b578-dd85-418d-8e6c-d76477020cdf',
   // OneDrive location of MarginCalculator.xlsx (from its Excel for the web URL).
   driveId: 'E94C8061BDD9BBD1',
-  itemId: 'E94C8061BDD9BBD1!sf4c650ed26174ce5a71da669e549d9da'
+  itemId: 'E94C8061BDD9BBD1!sf4c650ed26174ce5a71da669e549d9da',
+  // Values shown in "Portfolio by date", in this order (labels as they appear in the workbook).
+  // Any other columns from the dated table are listed after these.
+  fields: [
+    'Gross Account Value',
+    'Net Account Value',
+    'Margin Balance',
+    'Max Available for Withdrawal',
+    'Margin Equity %'
+  ]
 };
